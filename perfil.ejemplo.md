@@ -27,11 +27,15 @@ No me interesan: QA, soporte técnico, analista funcional, ventas.
 - Renta líquida mínima: 1.000.000 CLP. Si la oferta no indica renta, puntaje neutro.
 - Contratos aceptados: indefinido, plazo fijo, honorarios.
 
-## Criterios de puntaje (guía para la IA)
-- +30 si el stack principal coincide con mi stack fuerte.
-- +20 si incluye temas de interés (ej. IA, DevOps, observabilidad).
-- +15 si es junior / 0–2 años.
-- +15 si la ubicación y modalidad calzan.
-- +10 si indica renta sobre el mínimo.
-- −50 si pide inglés avanzado, seniority alto o la renta es menor al mínimo.
-- Avisar solo ofertas con puntaje ≥ 65.
+## Criterios de puntaje (guía para la IA, máximo 100)
+1. Stack (0–30): 30 mi stack fuerte · 25 otro stack que manejo · 10 relacionado pero nuevo · 0 sin relación.
+2. Tipo de rol (0–20): 20 backend/full stack/DevOps · 10 frontend puro · 0 no es de desarrollo.
+3. Experiencia pedida (0–20): 20 junior/0–1 años · 15 hasta 2 · 5 entre 2 y 3 · 0 tres o más.
+4. Ubicación (0–15): 15 ciudad y modalidad preferidas · 10 remoto en el país.
+5. Renta (0–10): 10 sobre el mínimo · 5 no indica.
+6. Bonus (+5): temas de interés (ej. IA, DevOps).
+
+Descarte directo (máximo 20, veredicto "descartar"): inglés avanzado, empresa extranjera,
+renta bajo el mínimo, 4+ años o Senior.
+
+Veredicto: "postular" ≥ 75, "revisar" 60–74, "descartar" < 60.

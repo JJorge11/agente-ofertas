@@ -6,7 +6,9 @@ TITULO_EXCLUIR = re.compile(
     r"\b(senior|sr\.?|lead|l[íi]der|principal|staff|head|manager|gerente|jefe|director|architect|arquitect[oa]"
     r"|qa|tester|testing|quality|soporte|support|help ?desk|analista funcional|business analyst"
     r"|data analyst|ventas|sales|comercial|account|recruiter|reclutador|dise[ñn]ador|designer|ux|ui"
-    r"|ios|android|sap|abap|cobol|salesforce)\b",
+    r"|ios|android|sap|abap|cobol|salesforce"
+    # Prácticas profesionales (ya titulado: no aplica)
+    r"|pr[aá]cticas?|practicantes?|pasant[ií]as?|pasantes?|interns?|internships?|alumn[oa]s?)\b",
     re.I,
 )
 

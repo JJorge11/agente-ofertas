@@ -28,6 +28,19 @@ def conectar(ruta: Path = RUTA) -> sqlite3.Connection:
     return con
 
 
+def clave(titulo: str, empresa: str) -> str:
+    """Clave normalizada para detectar la misma oferta publicada en varios portales."""
+    import re
+    import unicodedata
+    t = unicodedata.normalize("NFKD", f"{titulo}|{empresa}".lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9|]+", "", t)
+
+
+def claves_vistas(con) -> set[str]:
+    return {clave(r["titulo"] or "", r["empresa"] or "") for r in con.execute("SELECT titulo, empresa FROM ofertas")}
+
+
 def ya_vista(con, oferta_id: str) -> bool:
     return con.execute("SELECT 1 FROM ofertas WHERE id=?", (oferta_id,)).fetchone() is not None
 

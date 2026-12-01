@@ -10,6 +10,7 @@ import argparse
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
 RAIZ = Path(__file__).parent
@@ -19,6 +20,11 @@ CONSULTAS = [
     "ruby on rails", "rails", "ruby", "backend", "full stack", "fullstack",
     "devops", "sre", "desarrollador", "software engineer", "ingeniero de software",
     "node", "react", "python", "inteligencia artificial", "llm",
+]
+# JSearch gasta cupo por consulta: pocas y amplias (se les agrega "en Chile")
+CONSULTAS_JSEARCH = [
+    "desarrollador ruby on rails", "desarrollador backend", "desarrollador full stack",
+    "ingeniero devops", "ingeniero de software junior",
 ]
 def _num(nombre: str, defecto: int) -> int:
     v = os.getenv(nombre)
@@ -39,12 +45,13 @@ def cargar_env():
 
 def main():
     cargar_env()
-    UMBRAL = _num("UMBRAL", 65)                       # puntaje mínimo para avisarte
+    UMBRAL = _num("UMBRAL", 60)                       # puntaje mínimo para avisarte
     MAX_EVALUACIONES = _num("MAX_EVALUACIONES", 40)   # tope de llamadas a la IA por ejecución
     MAX_DIAS = _num("MAX_DIAS", 30)                   # antigüedad máxima de las ofertas
     sys.stdout.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     log = logging.getLogger("agente")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # sin líneas "HTTP Request: POST ..."
 
     # En GitHub Actions los logs de un repo público los ve cualquiera:
     # ahí solo se muestran totales, nunca títulos, empresas ni puntajes.
@@ -58,6 +65,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--chat-id", action="store_true")
     ap.add_argument("--prueba-telegram", action="store_true")
+    ap.add_argument("--forzar-jsearch", action="store_true", help="consulta JSearch aunque ya se haya usado hoy")
     args = ap.parse_args()
 
     import db
@@ -91,11 +99,26 @@ def main():
 
     # 2. Recolectar
     ofertas = getonbrd.buscar(CONSULTAS, max_dias=MAX_DIAS)
+
+    # JSearch tiene cupo mensual limitado: solo una vez cada ~20 horas (5 consultas/día ≈ 150/mes)
     if jsearch.disponible():
-        ofertas += jsearch.buscar(["desarrollador ruby on rails", "desarrollador backend junior",
-                                   "desarrollador full stack", "devops junior", "ingeniero de software"],
-                                  max_dias=MAX_DIAS)
-    nuevas = [o for o in ofertas if not db.ya_vista(con, o.id)]
+        ultima = float(db.obtener_kv(con, "jsearch_ultima", "0"))
+        if args.forzar_jsearch or time.time() - ultima > 20 * 3600:
+            ofertas += jsearch.buscar(CONSULTAS_JSEARCH, max_dias=MAX_DIAS)
+            if not args.dry_run:
+                db.poner_kv(con, "jsearch_ultima", str(time.time()))
+        else:
+            log.info("JSearch: ya se consultó hoy, se omite para cuidar el cupo")
+
+    # Quitar duplicados: la misma oferta puede venir de varios portales
+    claves_vistas = db.claves_vistas(con)
+    nuevas, claves_run = [], set()
+    for o in ofertas:
+        clave = db.clave(o.titulo, o.empresa)
+        if db.ya_vista(con, o.id) or clave in claves_vistas or clave in claves_run:
+            continue
+        claves_run.add(clave)
+        nuevas.append(o)
     log.info("Recolectadas %d ofertas, %d nuevas", len(ofertas), len(nuevas))
 
     # 3. Filtro previo sin IA
