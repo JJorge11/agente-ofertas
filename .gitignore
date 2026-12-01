@@ -1,0 +1,13 @@
+# Claves
+.env
+
+# Datos personales: en GitHub llegan como Secrets (ver README)
+cv.md
+perfil.md
+
+# Memoria del agente: solo se sube cifrada (ofertas.db.enc)
+ofertas.db
+
+__pycache__/
+*.pyc
+.venv/

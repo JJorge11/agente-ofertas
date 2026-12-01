@@ -1,0 +1,93 @@
+name: Buscar ofertas
+
+on:
+  schedule:
+    # Horas en UTC. 12:00 y 21:00 UTC ≈ 9:00 y 18:00 en Chile (horario de verano).
+    - cron: "0 12 * * *"
+    - cron: "0 21 * * *"
+  workflow_dispatch: {}   # botón "Run workflow" para ejecutarlo a mano
+
+permissions:
+  contents: write   # para guardar la memoria cifrada (ofertas.db.enc) en el repo
+
+concurrency:
+  group: buscar-ofertas
+  cancel-in-progress: false
+
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Verificar secretos obligatorios
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CV_MD: ${{ secrets.CV_MD }}
+          PERFIL_MD: ${{ secrets.PERFIL_MD }}
+        run: |
+          faltan=""
+          for v in ANTHROPIC_API_KEY CV_MD PERFIL_MD DB_PASSWORD; do
+            [ -z "${!v}" ] && faltan="$faltan $v"
+          done
+          if [ -n "$faltan" ]; then echo "::error::Faltan secretos:$faltan"; exit 1; fi
+
+      # Los datos personales viven solo en Secrets y en esta máquina temporal
+      - name: Recrear CV y perfil desde Secrets
+        env:
+          CV_MD: ${{ secrets.CV_MD }}
+          PERFIL_MD: ${{ secrets.PERFIL_MD }}
+        run: |
+          printf '%s\n' "$CV_MD" > cv.md
+          printf '%s\n' "$PERFIL_MD" > perfil.md
+
+      - name: Descifrar memoria
+        run: |
+          if [ -f ofertas.db.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -in ofertas.db.enc -out ofertas.db -pass env:DB_PASSWORD
+            sha256sum ofertas.db > "$RUNNER_TEMP/db.sha"
+          else
+            echo "Sin memoria previa: se crea una nueva."
+          fi
+
+      - name: Ejecutar agente
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EMAIL_USUARIO: ${{ secrets.EMAIL_USUARIO }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+          MODELO: ${{ vars.MODELO }}
+          UMBRAL: ${{ vars.UMBRAL }}
+        run: python main.py   # en Actions los logs son discretos (no muestran ofertas)
+
+      - name: Cifrar y guardar memoria
+        if: always()
+        run: |
+          [ -f ofertas.db ] || exit 0
+          if [ -f "$RUNNER_TEMP/db.sha" ] && sha256sum --check --status "$RUNNER_TEMP/db.sha"; then
+            echo "Memoria sin cambios."; exit 0
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in ofertas.db -out ofertas.db.enc -pass env:DB_PASSWORD
+          git config user.name "agente-ofertas"
+          git config user.email "agente-ofertas@users.noreply.github.com"
+          git add ofertas.db.enc
+          git commit -m "Actualizar memoria cifrada [skip ci]"
+          git push
+
+      - name: Borrar datos personales de la máquina
+        if: always()
+        run: rm -f cv.md perfil.md ofertas.db
