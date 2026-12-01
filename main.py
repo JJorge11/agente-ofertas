@@ -51,7 +51,8 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     log = logging.getLogger("agente")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # sin líneas "HTTP Request: POST ..."
+    for nombre in ("httpx", "httpx2"):  # sin líneas "HTTP Request: POST ..."
+        logging.getLogger(nombre).setLevel(logging.WARNING)
 
     # En GitHub Actions los logs de un repo público los ve cualquiera:
     # ahí solo se muestran totales, nunca títulos, empresas ni puntajes.
