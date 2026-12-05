@@ -105,6 +105,7 @@ openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in ofertas.db -out ofertas.
 | Variable | Por defecto | Para qué |
 |---|---|---|
 | `MODELO` | `claude-haiku-5-5` | `claude-sonnet-5-5` / `claude-opus-5-5` para más criterio |
+| `ESFUERZO` | `medium` | Cuánto razona el modelo antes de puntuar (`low` / `medium` / `high`) |
 | `UMBRAL` | `60` | Puntaje mínimo para notificar |
 | `MAX_DIAS` | `30` | Antigüedad máxima de las ofertas |
 | `MAX_EVALUACIONES` | `40` | Tope de evaluaciones con IA por ejecución |

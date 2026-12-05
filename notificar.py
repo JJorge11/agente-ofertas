@@ -44,33 +44,67 @@ def enviar_telegram(o, ev):
     # callback_data tiene límite de 64 bytes: usamos un id corto
     corto = o.id[:56]
     _tg("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=formatear(o, ev),
-        parse_mode="HTML", disable_web_page_preview=True,
-        reply_markup={"inline_keyboard": [[
-            {"text": "👍 Me interesa", "callback_data": f"si|{corto}"},
-            {"text": "👎 Descartar", "callback_data": f"no|{corto}"},
-            {"text": "✅ Postulé", "callback_data": f"ok|{corto}"},
-        ]]})
+        parse_mode="HTML", disable_web_page_preview=True, reply_markup=botones_decision(corto))
+
+
+MAPA_DECISION = {"si": "me_interesa", "no": "descartada", "ok": "postule"}
+ETIQUETA_DECISION = {"me_interesa": "👍 Te interesa", "descartada": "👎 Descartada", "postule": "✅ Postulaste"}
 
 
 def leer_respuestas_telegram(offset: int) -> tuple[list[tuple[str, str]], int]:
-    """Lee los botones que presionaste desde la última ejecución.
+    """Lee los botones que presionaste desde la última ejecución (el agente no está encendido todo
+    el tiempo: corre 2 veces al día). Telegram guarda los clics sin leer por 24 horas.
     Devuelve ([(oferta_id_corto, decision)], nuevo_offset)."""
     datos = _tg("getUpdates", offset=offset, timeout=0, allowed_updates=["callback_query"])
     decisiones, nuevo = [], offset
-    mapa = {"si": "me_interesa", "no": "descartada", "ok": "postule"}
     for u in datos.get("result", []):
         nuevo = max(nuevo, u["update_id"] + 1)
         cb = u.get("callback_query")
         if not cb or "|" not in (cb.get("data") or ""):
             continue
         accion, oid = cb["data"].split("|", 1)
-        if accion in mapa:
-            decisiones.append((oid, mapa[accion]))
+        msg = cb.get("message") or {}
+        if accion == "cambiar" and msg.get("message_id"):   # vuelve a mostrar los 3 botones
+            try:
+                _tg("editMessageReplyMarkup", chat_id=msg["chat"]["id"], message_id=msg["message_id"],
+                    reply_markup=botones_decision(oid))
+            except requests.RequestException:
+                pass
+            continue
+        if accion not in MAPA_DECISION:
+            continue
+        decision = MAPA_DECISION[accion]
+        decisiones.append((oid, decision))
         try:
             _tg("answerCallbackQuery", callback_query_id=cb["id"], text="Anotado ✍️")
         except requests.RequestException:
-            pass  # las respuestas viejas expiran; no es grave
+            pass  # los clics de hace más de unos segundos ya no se pueden responder; no es grave
+        _confirmar_en_mensaje(cb, oid, decision)
     return decisiones, nuevo
+
+
+def _confirmar_en_mensaje(cb: dict, oid: str, decision: str):
+    """Cambia los botones del mensaje original por la decisión registrada, para que veas que quedó
+    anotada (se puede cambiar de opinión con el botón 'Cambiar')."""
+    msg = cb.get("message") or {}
+    if not msg.get("message_id"):
+        return
+    try:
+        _tg("editMessageReplyMarkup", chat_id=msg["chat"]["id"], message_id=msg["message_id"],
+            reply_markup={"inline_keyboard": [[
+                {"text": f"{ETIQUETA_DECISION[decision]} · registrado", "callback_data": "x|"},
+                {"text": "↩️ Cambiar", "callback_data": f"cambiar|{oid}"},
+            ]]})
+    except requests.RequestException:
+        pass
+
+
+def botones_decision(oid: str) -> dict:
+    return {"inline_keyboard": [[
+        {"text": "👍 Me interesa", "callback_data": f"si|{oid}"},
+        {"text": "👎 Descartar", "callback_data": f"no|{oid}"},
+        {"text": "✅ Postulé", "callback_data": f"ok|{oid}"},
+    ]]}
 
 
 def mostrar_chat_ids():
