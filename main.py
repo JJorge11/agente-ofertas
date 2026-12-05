@@ -111,16 +111,23 @@ def main():
         else:
             log.info("JSearch: ya se consultó hoy, se omite para cuidar el cupo")
 
-    # Quitar duplicados: la misma oferta puede venir de varios portales
-    claves_vistas = db.claves_vistas(con)
-    nuevas, claves_run = [], set()
+    # Quitar duplicados: la misma oferta puede venir de varios portales, republicada por una
+    # consultora o con el título levemente cambiado
+    vistas = db.previas(con)
+    nuevas, duplicadas = [], 0
     for o in ofertas:
-        clave = db.clave(o.titulo, o.empresa)
-        if db.ya_vista(con, o.id) or clave in claves_vistas or clave in claves_run:
+        if db.ya_vista(con, o.id):
             continue
-        claves_run.add(clave)
+        motivo = db.es_duplicada(o, vistas)
+        if motivo:
+            duplicadas += 1
+            detalle("  🔁 %s @ %s (%s)", o.titulo, o.empresa, motivo)
+            if not args.dry_run:
+                db.guardar(con, o, "duplicada", evaluacion={"motivo": motivo})
+            continue
+        vistas.append(db.firma(o))
         nuevas.append(o)
-    log.info("Recolectadas %d ofertas, %d nuevas", len(ofertas), len(nuevas))
+    log.info("Recolectadas %d ofertas, %d nuevas (%d duplicadas)", len(ofertas), len(nuevas), duplicadas)
 
     # 3. Filtro previo sin IA
     candidatas = []
