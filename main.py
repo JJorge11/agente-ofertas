@@ -21,11 +21,17 @@ CONSULTAS = [
     "devops", "sre", "desarrollador", "software engineer", "ingeniero de software",
     "node", "react", "python", "inteligencia artificial", "llm",
 ]
-# JSearch gasta cupo por consulta: pocas y amplias (se les agrega "en Chile")
-CONSULTAS_JSEARCH = [
-    "desarrollador ruby on rails", "desarrollador backend", "desarrollador full stack",
-    "ingeniero devops", "ingeniero de software junior",
+# JSearch gasta cupo por consulta (5 al día ≈ 150 de las 200 del mes). Para cubrir más títulos con el
+# mismo gasto, cada día usa un grupo distinto: el ciclo se repite cada 3 días. Se les agrega "en Chile".
+GRUPOS_JSEARCH = [
+    ["desarrollador ruby on rails", "desarrollador full stack", "AI engineer inteligencia artificial",
+     "ingeniero de automatización desarrollo", "desarrollador python"],
+    ["desarrollador backend", "ingeniero devops", "desarrollador integraciones APIs",
+     "desarrollador node.js typescript", "desarrollador junior"],
+    ["ingeniero de software junior", "ingeniero cloud plataforma", "software engineer",
+     "programador full stack", "ingeniero devops junior"],
 ]
+DIAS_JSEARCH = 7   # cada búsqueda vuelve cada 3 días: basta con las ofertas de la última semana
 def _num(nombre: str, defecto: int) -> int:
     v = os.getenv(nombre)
     return int(v) if v and v.strip().isdigit() else defecto
@@ -101,13 +107,17 @@ def main():
     # 2. Recolectar
     ofertas = getonbrd.buscar(CONSULTAS, max_dias=MAX_DIAS)
 
-    # JSearch tiene cupo mensual limitado: solo una vez cada ~20 horas (5 consultas/día ≈ 150/mes)
+    # JSearch tiene cupo mensual limitado: solo una vez cada ~20 horas, rotando el grupo de búsquedas
     if jsearch.disponible():
         ultima = float(db.obtener_kv(con, "jsearch_ultima", "0"))
         if args.forzar_jsearch or time.time() - ultima > 20 * 3600:
-            ofertas += jsearch.buscar(CONSULTAS_JSEARCH, max_dias=MAX_DIAS)
+            turno = int(db.obtener_kv(con, "jsearch_grupo", "0"))
+            grupo = turno % len(GRUPOS_JSEARCH)
+            log.info("JSearch: grupo de búsquedas %d de %d", grupo + 1, len(GRUPOS_JSEARCH))
+            ofertas += jsearch.buscar(GRUPOS_JSEARCH[grupo], max_dias=min(DIAS_JSEARCH, MAX_DIAS))
             if not args.dry_run:
                 db.poner_kv(con, "jsearch_ultima", str(time.time()))
+                db.poner_kv(con, "jsearch_grupo", str(turno + 1))
         else:
             log.info("JSearch: ya se consultó hoy, se omite para cuidar el cupo")
 

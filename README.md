@@ -110,7 +110,8 @@ openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in ofertas.db -out ofertas.
 | `MAX_DIAS` | `30` | Antigüedad máxima de las ofertas |
 | `MAX_EVALUACIONES` | `40` | Tope de evaluaciones con IA por ejecución |
 
-Las búsquedas están en `CONSULTAS` (`main.py`) y las reglas del filtro en `filtros.py`.
+Las búsquedas están en `CONSULTAS` (Get on Board) y `GRUPOS_JSEARCH` (JSearch, rotan cada día) en
+`main.py`; las reglas del filtro en `filtros.py`.
 
 ## Próximos pasos
 - Leer alertas de LinkedIn / Laborum / Computrabajo desde Gmail.
