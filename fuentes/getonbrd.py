@@ -16,6 +16,19 @@ MODALIDAD = {"hybrid": "híbrido", "remote_local": "remoto (Chile)", "fully_remo
 SENIORITY = {1: "Sin experiencia", 2: "Junior", 3: "Semi Senior", 4: "Senior", 5: "Expert"}
 
 
+def _nombres(relacion: dict | None) -> list[str]:
+    """Nombres de ciudades/regiones (vienen expandidos con expand=["location_cities", ...])."""
+    return [d["attributes"]["name"] for d in (relacion or {}).get("data", [])
+            if (d.get("attributes") or {}).get("name")]
+
+
+def _ubicacion(a: dict) -> str:
+    """Ej. 'Santiago, Chile' o 'Concepción, Biobío, Chile'. Sin ciudad: solo los países."""
+    lugares = _nombres(a.get("location_cities")) + _nombres(a.get("location_regions"))
+    paises = [p for p in (a.get("countries") or []) if p != "Remote"]
+    return ", ".join(dict.fromkeys(lugares + paises)) or ", ".join(a.get("countries") or [])
+
+
 def _a_oferta(item: dict) -> Oferta:
     a = item["attributes"]
     emp = (a.get("company") or {}).get("data", {}).get("attributes", {}) or {}
@@ -36,7 +49,7 @@ def _a_oferta(item: dict) -> Oferta:
         empresa=emp.get("name", "?"),
         url=(item.get("links") or {}).get("public_url", f"https://www.getonbrd.com/jobs/{item['id']}"),
         descripcion=descripcion[:6000],
-        ubicacion=", ".join(a.get("countries") or []),
+        ubicacion=_ubicacion(a),
         modalidad=modalidad,
         renta=renta,
         pais_empresa=emp.get("country", ""),
@@ -54,7 +67,8 @@ def buscar(consultas: list[str], max_dias: int = 30, por_pagina: int = 100,
         while pagina <= min(total, max_paginas):
             try:
                 r = requests.get(BASE, params={"query": q, "per_page": por_pagina, "page": pagina,
-                                               "expand": '["company"]'}, timeout=30)
+                                               "expand": '["company","location_cities","location_regions"]'},
+                                 timeout=30)
                 r.raise_for_status()
                 datos = r.json()
             except (requests.RequestException, ValueError) as e:
